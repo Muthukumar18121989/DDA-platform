@@ -263,7 +263,10 @@
 
     function commitBoundary(band, value) {
       editingLast = false;
-      if (value && !isNaN(Number(value)) && Number(value) >= Number(band.from.replace('+', ''))) {
+      // Accepts "70", "70 lbs" or "1,000" alike.
+      var parsed = value ? DA.ChangeSet.parseNumber(value.replace(/lbs?/i, '')) : null;
+      if (parsed !== null) value = String(parsed);
+      if (parsed !== null && parsed >= Number(band.from.replace('+', ''))) {
         var before = bandRange(band);
         band.to = value;
         band.from = band.from.replace('+', '');

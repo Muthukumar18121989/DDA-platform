@@ -22,7 +22,48 @@
     return value === null || value === undefined || value === '' ? '—' : String(value);
   }
 
-  DA.ChangeSet = function ChangeSet(defaults) {
+  /* ---- Number formats ----------------------------------------------------
+     A cell keeps the format of the value it started with: "$250,000.00"
+     stays currency with two decimals, "76.3%" a percent with one, "194.0"
+     a plain number with one. The user types just the number ("446000",
+     "446,000" or "$446000" all work) and the cell formats it. A cell whose
+     original value isn't a number (a type label, say) takes text as typed. */
+
+  function formatOf(value) {
+    var text = String(value == null ? '' : value).trim();
+    var match = /^(-?)(\$?)(-?)([\d,]*)(?:\.(\d+))?(%?)$/.exec(text);
+    if (!match || !/\d/.test(match[4] + (match[5] || ''))) return null;
+    return {
+      currency: match[2] === '$',
+      percent: match[6] === '%',
+      decimals: match[5] ? match[5].length : 0,
+      grouping: match[4].indexOf(',') !== -1 || match[2] === '$'
+    };
+  }
+
+  /** The bare number for editing: "$250,000.00" -> "250000.00". */
+  function toEditable(value, fmt) {
+    if (!fmt) return String(value);
+    return String(value).replace(/[$,%\s]/g, '');
+  }
+
+  /** Parses what was typed; null when it isn't a number. */
+  function parseNumber(text) {
+    var cleaned = String(text).replace(/[$,%\s]/g, '');
+    if (!/^-?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
+    return Number(cleaned);
+  }
+
+  function formatNumber(number, fmt) {
+    var negative = number < 0;
+    var fixed = Math.abs(number).toFixed(fmt.decimals);
+    var parts = fixed.split('.');
+    if (fmt.grouping) parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var body = parts.join('.');
+    return (negative ? '-' : '') + (fmt.currency ? '$' : '') + body + (fmt.percent ? '%' : '');
+  }
+
+  var ChangeSet = function ChangeSet(defaults) {
     defaults = defaults || {};
     var pending = [];        // value edits: { key, meta, from, to, node }
     var structural = [];     // whole activity entries
@@ -108,14 +149,33 @@
             blur: function () { finish(true); }
           }
         });
-        input.value = current;
+        var fmt = formatOf(current);
+        input.value = toEditable(current, fmt);
+        if (fmt) input.setAttribute('inputmode', 'decimal');
 
         function finish(keep) {
           if (done) return;
-          done = true;
           // An emptied field is treated as a cancel, not a blank value.
           if (keep && input.value.trim() === '') keep = false;
-          var next = keep ? input.value.trim() : current;
+          var next = current;
+          if (keep) {
+            if (fmt) {
+              var number = parseNumber(input.value);
+              if (number === null) {
+                // Not a number: keep the field open and say why, rather
+                // than staging text into a numeric cell.
+                input.setAttribute('aria-invalid', 'true');
+                input.title = 'Enter a number, such as ' + toEditable(current, fmt);
+                setStatus('Enter a number for ' + (meta.field || 'this value'), 'error');
+                window.setTimeout(function () { input.focus(); }, 0);
+                return;
+              }
+              next = formatNumber(number, fmt);
+            } else {
+              next = input.value.trim();
+            }
+          }
+          done = true;
           var entry = findPending(key);
           if (keep && next !== current) {
             if (next === committed) {
@@ -124,7 +184,7 @@
               entry.to = next;
             } else {
               pending.push({ key: key, meta: meta, from: committed, to: next, render: renderRead,
-                commit: function () { committed = next; } });
+                commit: function () { committed = this.to; } });
             }
           }
           renderRead(next);
@@ -239,4 +299,10 @@
       statusNode: statusNode
     };
   };
+
+  // Shared so any other value input formats and parses the same way.
+  ChangeSet.formatOf = formatOf;
+  ChangeSet.parseNumber = parseNumber;
+  ChangeSet.formatNumber = formatNumber;
+  DA.ChangeSet = ChangeSet;
 })(window.DA);

@@ -4994,3 +4994,14 @@
     margin-left: 0;
   }
 }
+
+/* Editing a figure: wide enough for a currency value without commas, and
+   red when what was typed isn't a number. */
+.cell-value .cell-input {
+  width: 8.5em;
+}
+
+.cell-input[aria-invalid="true"] {
+  border-color: var(--color-error);
+  background-color: var(--color-error-subtle);
+}
