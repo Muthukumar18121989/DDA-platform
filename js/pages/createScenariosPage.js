@@ -276,15 +276,36 @@
 
                 // The new scenario opens; the others fold away behind it.
                 scenarios.forEach(function (scenario) { scenario.expanded = false; });
-                scenarios.push(DA.data.copyScenario(
+                var created = DA.data.copyScenario(
                   source,
                   nextIndex,
                   nameField.input.value || 'Scenario ' + nextIndex,
                   descriptionField.input.value
-                ));
+                );
+                scenarios.push(created);
 
                 drawer.close();
                 renderScenarios();
+
+                DA.activityLog.record({
+                  module: 'Scenarios',
+                  actionType: 'Created',
+                  configurationName: created.name,
+                  configurationId: created.title,
+                  packetId: packet && packet.packetId,
+                  scenarioId: created.name,
+                  accountId: null,
+                  previousValue: null,
+                  newValue: {
+                    Scenario: created.title,
+                    Name: created.name,
+                    Description: created.description || '',
+                    'Copied from': source.name,
+                    Bids: created.bids.map(function (b) { return b.bidName; }).join(', ')
+                  },
+                  changeDescription: 'Created ' + created.name + ' by duplicating ' + source.name,
+                  related: { 'Duplicated from': source.name + ' (' + source.title + ')' }
+                });
               }
             })
           ])

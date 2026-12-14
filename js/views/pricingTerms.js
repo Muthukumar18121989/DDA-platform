@@ -12,22 +12,6 @@
 
   DA.views = DA.views || {};
 
-  function editableCell(value, options) {
-    options = options || {};
-    return el('span', { className: 'cell-value' }, [
-      el('span', {
-        className: options.tone ? 'cell-value__text--' + options.tone : null,
-        text: value
-      }),
-      options.editable === false
-        ? null
-        : el('button', {
-            className: 'icon-action u-tap-target',
-            attrs: { type: 'button', 'aria-label': 'Edit ' + value }
-          }, [DA.icons.pencil(13)])
-    ]);
-  }
-
   /**
    * A Flow Through Option, shown as a plain outlined pill -- informational
    * only (which flow types this incentive plan can apply to), not a
@@ -83,16 +67,26 @@
   function tierIncentivesView() {
     var C = DA.components;
     var tier = DA.data.tierIncentive;
+    var changes = DA.ChangeSet({ module: 'Tier Incentives', configurationName: tier.tier + ' incentives' });
+
+    function bandLabel(index) {
+      return 'Band ' + (index + 1) + (tier.bands[index].target ? ' (target)' : '');
+    }
 
     function bandCells(pick, options) {
       options = options || {};
-      return tier.bands.map(function (band) {
+      return tier.bands.map(function (band, index) {
         return el('td', {
           className: 'matrix__cell' + (band.target ? ' is-target' : '')
         }, [
           options.plain
             ? el('span', { text: band[pick] })
-            : editableCell(band[pick], { editable: !band.locked })
+            : changes.cell(band[pick], {
+                field: options.field,
+                item: bandLabel(index),
+                editable: !band.locked,
+                apply: function (value) { band[pick] = value; }
+              })
         ]);
       });
     }
@@ -116,7 +110,7 @@
       el('tr', {}, [el('th', { className: 'matrix__label', attrs: { scope: 'row' }, text: '% Modeled' })]
         .concat(bandCells('modeled', { plain: true }))),
       el('tr', {}, [el('th', { className: 'matrix__label', attrs: { scope: 'row' }, text: 'Low' })]
-        .concat(bandCells('low'))),
+        .concat(bandCells('low', { field: 'Revenue threshold (Low)' }))),
       el('tr', {}, [el('th', { className: 'matrix__label', attrs: { scope: 'row' }, text: 'High' })]
         .concat(bandCells('high', { plain: true }))),
       el('tr', { className: 'matrix__section' }, [
@@ -133,7 +127,13 @@
         return el('td', { className: 'matrix__cell' + (band && band.target ? ' is-target' : '') }, [
           // Only the bands nearest the target stay open for negotiation --
           // the ones already past are read-only, same as Low's own locked band.
-          editableCell(rate, { editable: Boolean(band && band.ratesEditable) })
+          changes.cell(rate, {
+            field: 'Tier percentage',
+            item: group.name + ' ' + group.sublabel + ', ' + bandLabel(index),
+            serviceId: group.name + ' ' + group.sublabel,
+            editable: Boolean(band && band.ratesEditable),
+            apply: function (value) { group.rates[index] = value; }
+          })
         ]);
       })));
     })));
@@ -178,7 +178,8 @@
           })
         ])
       ]),
-      grid
+      grid,
+      el('div', { className: 'grid-footer' }, [changes.saveLink()])
     ]);
   }
 
@@ -207,11 +208,29 @@
    * with an empty `to` cell of its own -- the new open-ended band, in
    * exactly the same resting state the old one started in.
    */
-  function weightBreakGrid() {
+  function weightBreakGrid(changes, planName, store) {
     var zones = DA.data.weightBreakZones;
-    var bands = DA.data.weightBreaks.map(function (band) { return Object.assign({}, band); });
+    // Each band keeps its own per-zone rates and a stable id, so a staged
+    // edit stays attached to its cell when a band is added or removed. The
+    // bands live on the plan's `store`, so switching Incentive Method away
+    // and back shows the same bands rather than a fresh copy.
+    if (!store.bands) {
+      store.nextBandId = 0;
+      store.bands = DA.data.weightBreaks.map(function (band) {
+        store.nextBandId += 1;
+        return Object.assign({}, band, {
+          id: 'wb' + store.nextBandId,
+          rates: zones.map(function () { return band.rate; })
+        });
+      });
+    }
+    var bands = store.bands;
     var editingLast = false;
     var tableMount = el('div', {});
+
+    function bandRange(band) {
+      return band.to ? band.from + '–' + band.to + ' lbs' : band.from.replace('+', '') + '+ lbs';
+    }
 
     function toCell(band, isLast) {
       if (isLast && editingLast) {
@@ -230,16 +249,58 @@
         window.setTimeout(function () { input.focus(); }, 0);
         return el('span', { className: 'cell-value' }, [input]);
       }
-      return band.to ? editableCell(band.to) : el('span', { className: 'cell-value' });
+      return band.to
+        ? changes.cell(band.to, {
+            key: band.id + ':to',
+            module: 'Dimensional Weight',
+            configurationName: planName + ' weight bands',
+            field: 'Weight band end',
+            item: 'band starting ' + band.from.replace('+', '') + ' lbs',
+            apply: function (v) { band.to = v; }
+          })
+        : el('span', { className: 'cell-value' });
     }
 
     function commitBoundary(band, value) {
       editingLast = false;
-      if (value) {
+      // Accepts "70", "70 lbs" or "1,000" alike.
+      var parsed = value ? DA.ChangeSet.parseNumber(value.replace(/lbs?/i, '')) : null;
+      if (parsed !== null) value = String(parsed);
+      if (parsed !== null && parsed >= Number(band.from.replace('+', ''))) {
+        var before = bandRange(band);
         band.to = value;
         band.from = band.from.replace('+', '');
-        bands.push({ from: String(Number(value) + 1) + '+', to: '', rate: band.rate });
+        store.nextBandId += 1;
+        var added = { id: 'wb' + store.nextBandId, from: String(Number(value) + 1) + '+', to: '', rate: band.rate,
+          rates: band.rates.slice() };
+        bands.push(added);
+        changes.stage({
+          module: 'Dimensional Weight',
+          actionType: 'Created',
+          configurationName: planName + ' weight bands',
+          previousValue: { 'Last band': before },
+          newValue: { 'Bounded band': bandRange(band), 'New band': bandRange(added), 'Rate copied': band.rates[0] },
+          changeDescription: 'Added weight break band ' + bandRange(added) + ' and bounded the band before it at ' + value + ' lbs'
+        });
       }
+      render();
+    }
+
+    function removeBand(band) {
+      var index = bands.indexOf(band);
+      if (index === -1 || bands.length < 2) return;
+      bands.splice(index, 1);
+      changes.forget(band.id + ':');
+      var previous = { Band: bandRange(band) };
+      zones.forEach(function (zone, i) { previous['Zone ' + zone] = band.rates[i]; });
+      changes.stage({
+        module: 'Dimensional Weight',
+        actionType: 'Deleted',
+        configurationName: planName + ' weight bands',
+        previousValue: previous,
+        newValue: null,
+        changeDescription: 'Removed weight break band ' + bandRange(band)
+      });
       render();
     }
 
@@ -280,15 +341,33 @@
         el('tbody', {}, bands.map(function (band, index) {
           var isLast = index === bands.length - 1;
           return el('tr', {}, [
-            el('th', { className: 'matrix__rowhead', attrs: { scope: 'row' } }, [editableCell(band.from)]),
+            el('th', { className: 'matrix__rowhead', attrs: { scope: 'row' } }, [changes.cell(band.from, {
+              key: band.id + ':from',
+              module: 'Dimensional Weight',
+              configurationName: planName + ' weight bands',
+              field: 'Weight band start',
+              item: 'band ' + bandRange(band),
+              apply: function (v) { band.from = v; }
+            })]),
             el('td', { className: 'matrix__rowhead' }, [toCell(band, isLast)])
-          ].concat(zones.map(function () {
-            return el('td', { className: 'matrix__cell' }, [editableCell(band.rate)]);
+          ].concat(zones.map(function (zone, zi) {
+            return el('td', { className: 'matrix__cell' }, [changes.cell(band.rates[zi], {
+              key: band.id + ':z' + zone,
+              field: 'Incentive rate',
+              item: 'Weight ' + bandRange(band) + ', Zone ' + zone,
+              apply: function (v) { band.rates[zi] = v; }
+            })]);
           })).concat([
             el('td', {}, [
               el('button', {
                 className: 'icon-action icon-action--danger u-tap-target',
-                attrs: { type: 'button', 'aria-label': 'Remove weight break ' + band.from }
+                attrs: {
+                  type: 'button',
+                  'aria-label': 'Remove weight break ' + band.from,
+                  disabled: bands.length < 2,
+                  title: bands.length < 2 ? 'The last band can’t be removed' : false
+                },
+                on: { click: function () { removeBand(band); } }
               }, [DA.icons.trash(14)])
             ])
           ]));
@@ -319,10 +398,7 @@
           DA.icons.plusCircle(18),
           el('span', { text: 'Add weight break band' })
         ]),
-        el('a', { className: 'link-with-icon', attrs: { href: '#save-changes' } }, [
-          DA.icons.save(15),
-          el('span', { text: 'Save Changes' })
-        ])
+        changes.saveLink()
       ])
     ]);
   }
@@ -332,7 +408,7 @@
    * flat. A plain DataTable rather than a matrix grid, since there's no
    * second axis (zone columns x weight rows) to lay out.
    */
-  function baseZoneGrid() {
+  function baseZoneGrid(changes) {
     var C = DA.components;
     return el('div', { className: 'card' }, [
       C.DataTable({
@@ -359,17 +435,20 @@
                 DA.icons.chevronDown(14)
               ]);
             },
-            render: function (row) { return editableCell(row.incentiveAmount, { tone: 'alert' }); }
+            render: function (row) {
+              return changes.cell(row.incentiveAmount, {
+                key: 'bz:' + row.zone,
+                tone: 'alert',
+                field: 'Incentive amount',
+                item: 'Zone ' + row.zone,
+                apply: function (v) { row.incentiveAmount = v; }
+              });
+            }
           }
         ],
         rows: DA.data.baseZoneIncentives
       }),
-      el('div', { className: 'grid-footer' }, [
-        el('a', { className: 'link-with-icon', attrs: { href: '#save-changes' } }, [
-          DA.icons.save(15),
-          el('span', { text: 'Save Changes' })
-        ])
-      ])
+      el('div', { className: 'grid-footer' }, [changes.saveLink()])
     ]);
   }
 
@@ -379,7 +458,7 @@
    * rateZones' full 10-zone set, and every cell is a flat $ figure -- set
    * by uploading a template, not edited cell by cell, so no pencil icons.
    */
-  function customNetRateGrid() {
+  function customNetRateGrid(changes) {
     var zones = DA.data.rateZones;
 
     var grid = el('table', { className: 'matrix' }, [
@@ -409,22 +488,26 @@
     return el('div', { className: 'card' }, [
       el('p', { className: 'rate-grid__caption', text: 'Zone Reference: Daily' }),
       el('div', { className: 'grid-scroll scroll-area' }, [grid]),
-      el('div', { className: 'grid-footer' }, [
-        el('a', { className: 'link-with-icon', attrs: { href: '#save-changes' } }, [
-          DA.icons.save(15),
-          el('span', { text: 'Save Changes' })
-        ])
-      ])
+      el('div', { className: 'grid-footer' }, [changes.saveLink()])
     ]);
   }
 
   /** The incentive settings for one service: options, method and rate grid --
       which of the three (Cell-by-cell, Base/Zone, Custom Net Rate) swaps
       live with the Incentive Method dropdown, each its own table shape. */
-  function servicePlan() {
+  function servicePlan(leaf) {
     var C = DA.components;
     var method = 'Cell-by-cell';
+    var savedMethod = method;
     var gridMount = el('div', {});
+    var store = {};
+    var planName = leaf ? (leaf.path ? leaf.path.join(' › ') : leaf.label) : 'Service incentive';
+    var changes = DA.ChangeSet({
+      module: 'Incentives',
+      configurationName: planName,
+      serviceId: leaf && leaf.label,
+      onSaved: function () { savedMethod = method; }
+    });
 
     // Only Custom Net Rate is set by uploading a template rather than
     // editing cells -- these stay out of the flow for the other two
@@ -442,9 +525,9 @@
 
     function renderMethod() {
       DA.dom.clear(gridMount).appendChild(
-        method === 'Base/Zone' ? baseZoneGrid()
-          : method === 'Custom Net Rate' ? customNetRateGrid()
-          : weightBreakGrid()
+        method === 'Base/Zone' ? baseZoneGrid(changes)
+          : method === 'Custom Net Rate' ? customNetRateGrid(changes)
+          : weightBreakGrid(changes, planName, store)
       );
       templateActions.hidden = method !== 'Custom Net Rate';
     }
@@ -482,7 +565,23 @@
             return { value: value, label: value };
           }),
           onChange: function (value) {
+            if (value === method) return;
             method = value;
+            // One staged entry per Save: switching back and forth before
+            // saving leaves only the net switch, or none at all.
+            changes.unstage('incentive-method');
+            if (method !== savedMethod) {
+              changes.stage({
+                stageKey: 'incentive-method',
+                module: 'Incentives',
+                actionType: 'Updated',
+                configurationName: planName,
+                serviceId: leaf && leaf.label,
+                previousValue: { 'Incentive Method': savedMethod },
+                newValue: { 'Incentive Method': method },
+                changeDescription: 'Changed Incentive Method from ' + savedMethod + ' to ' + method
+              });
+            }
             renderMethod();
           }
         }),
@@ -524,7 +623,7 @@
       DA.dom.clear(planSlot).appendChild(
         el('div', { className: 'plan-detail-panel' }, [
           el('p', { className: 'plan-detail-panel__title', text: leaf.path.join(' / ') }),
-          options.leafRender()
+          options.leafRender(leaf)
         ])
       );
     }
@@ -593,7 +692,7 @@
         ? function () {
             return node.children.map(function (child) { return planNode(child, leafRender); });
           }
-        : function () { return [leafRender()]; }
+        : function () { return [leafRender(node)]; }
     });
   }
 
@@ -670,7 +769,7 @@
       DA.dom.clear(detailMount).appendChild(
         el('div', { className: 'plan-detail-panel' }, [
           el('p', { className: 'plan-detail-panel__title', text: leaf.path.join(' / ') }),
-          options.leafRender()
+          options.leafRender(leaf)
         ])
       );
     }
@@ -919,8 +1018,14 @@
    * mirroring servicePlan() -- what's edited is the incentive itself, not
    * which leaf you opened it from.
    */
-  function accessorialPlan() {
+  function accessorialPlan(leaf) {
     var C = DA.components;
+    var planName = leaf ? (leaf.path ? leaf.path.join(' › ') : leaf.label) : 'Accessorial incentive';
+    var changes = DA.ChangeSet({ module: 'Accessorials', configurationName: planName });
+
+    function coreService(row) {
+      return [row.movement, row.mode, row.serviceGroup, row.service].join('-');
+    }
 
     function editableColumn(key, label, width) {
       return {
@@ -929,7 +1034,14 @@
         width: width,
         className: 'is-numeric is-end',
         headerClassName: 'is-end',
-        render: function (row) { return editableCell(row[key]); }
+        render: function (row) {
+          return changes.cell(row[key], {
+            field: label,
+            item: coreService(row),
+            serviceId: coreService(row),
+            apply: function (v) { row[key] = v; }
+          });
+        }
       };
     }
 
@@ -975,10 +1087,7 @@
         rows: DA.data.pricingAccessorialIncentives
       }),
       el('div', { className: 'grid-footer' }, [
-        el('a', { className: 'link-with-icon', attrs: { href: '#save-changes' } }, [
-          DA.icons.save(15),
-          el('span', { text: 'Save Changes' })
-        ])
+changes.saveLink()
       ])
     ]);
   }

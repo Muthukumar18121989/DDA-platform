@@ -278,6 +278,7 @@
      * under them -- then clears the picker's own selection.
      */
     function applyAttachAccounts() {
+      var attached = [];
       DA.data.attachableAccounts.forEach(function (parent) {
         (parent.groups || []).forEach(function (group) {
           var picked = group.accounts.filter(function (a) { return a.selected; });
@@ -303,10 +304,28 @@
               type: 'ups',
               associated: true
             });
+            attached.push({ account: account.account, parent: parent.label, group: group.label });
             account.selected = false;
           });
         });
       });
+
+      DA.activityLog.recordAll(attached.map(function (item) {
+        return {
+          module: 'Scenarios',
+          actionType: 'Attached',
+          configurationName: 'Account ' + item.account,
+          configurationId: item.account,
+          packetId: options.packet && options.packet.packetId,
+          scenarioId: scenario.name || scenario.title || null,
+          accountId: item.account,
+          previousValue: null,
+          newValue: { Account: item.account, Parent: item.parent, Group: item.group, Bid: bid.bidName || bid.bidNumber },
+          changeDescription: 'Attached account ' + item.account + ' to bid ' + (bid.bidName || bid.bidNumber) +
+            (scenario.name || scenario.title ? ' in ' + (scenario.name || scenario.title) : ''),
+          related: { Bid: bid.bidName || bid.bidNumber }
+        };
+      }));
     }
 
     function clearAttachSelection() {

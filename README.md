@@ -17,6 +17,7 @@ Open `index.html` directly in a browser; there is no build step.
 | Create Scenarios and Analyzer Packet (step 2) | `js/pages/createScenariosPage.js` | Reached from **Source Data**, arriving with the sourcing-in-progress dialog open; the scenario row expands to its sourced bids |
 | Account Association | `js/pages/accountAssociationPage.js` | Reached from **Accounts** on a bid in an editable scenario; parent > subparent > account tree |
 | Analyzer Packet | `js/pages/analyzerPacketPage.js` | Reached from **Proceed to Analyzer Packet**; scenario comparison band over two levels of report tabs |
+| Activity Log | `js/pages/activityLogPage.js` | Reached from **Activity Log** in the header on any screen; every saved configuration change |
 
 Screens swap below the header via `navigate()` in `js/main.js` — the single
 seam to replace when real routing arrives. The header re-renders per screen, so
@@ -193,6 +194,41 @@ two deliberate semantic changes noted below.
 - The breadcrumb separator is `/` on the analyzer packet screen and `>` on
   account association. Both come from their own reference screens, so unifying
   them is a call for the design owner, not a defect to fix silently.
+
+## Activity Log
+
+Every committed configuration change is written to an audit log and listed on
+the **Activity Log** page (header link, any screen): filters by keyword, date
+range, user, module, configuration level and action; sortable columns;
+pagination; and a detail drawer with the before/after values.
+
+- **Recording.** Editable grids use `DA.ChangeSet` (`js/core/changeSet.js`).
+  The pencil stages an edit (a gold dot marks it, the old value is in its
+  tooltip); Escape or an emptied field cancels it. Only **Save Changes** (or
+  **Apply** in the Dim Divisor details dialog) applies the staged values and
+  then records one activity per change, so a cancelled or never-saved edit
+  never reaches the log. Removals and added bands are staged the same way.
+- **Wired today:** Tier Incentives (thresholds, tier percentages), Services
+  (zone rates, Base/Zone amounts, Incentive Method, weight bands added,
+  removed or resized), Accessorials (incentive type and amount), Other Terms
+  > Dim Divisor (services removed, divisor and volume threshold), Adjustments,
+  Create New Scenario, Simulate New Bid, and Attach Account.
+- **Store.** `DA.activityLog` (`js/core/activityLog.js`) exposes `record` and
+  `query` only: no update or delete, and every record is frozen. Records
+  follow the `activity_logs` shape (`activity_id`, `user_id`, `user_name`,
+  `action_type`, `module`, `configuration_*`, `scenario_id`, `account_id`,
+  `service_id`, `previous_value`, `new_value`, `change_description`,
+  `reason`, `source`, `created_at`, plus `packet_id` and `related`).
+- **Not production storage yet.** The default adapter keeps the log in
+  `localStorage` (key `da.activityLogs.v1`) because this app has no backend
+  or sign-in. A real audit trail needs a server that writes the activity row
+  in the same transaction as the configuration change and takes the user
+  from the authenticated session. Swap the adapter with
+  `DA.activityLog.setAdapter({ insert, all })`; nothing else changes.
+- **Open:** configuration level (L0, L1, L2, L4) is stored as `null` until
+  the mapping from this app's terms to those levels is confirmed. There is no
+  UI yet for detaching accounts or services, activating scenarios, or adding
+  a reason, so those actions are supported by the store but not recorded.
 
 ## Tables stay tables
 

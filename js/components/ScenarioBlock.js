@@ -149,7 +149,7 @@
           // Every bid's Structure Details reads from the same shared source
           // set (see scenarioBids.js) -- a simulated one is no different.
           var sharedSource = DA.data.scenarioBids[0] && DA.data.scenarioBids[0].serviceSource;
-          scenario.bids.push({
+          var bid = {
             bidNumber: bidNumberField.input.value,
             bidName: bidNameField.input.value,
             shippingProfile: 'S' + scenario.number + '-UPS-PLD-' + (scenario.bids.length + 1),
@@ -157,9 +157,22 @@
             selectable: true,
             selected: true,
             serviceSource: sharedSource
-          });
+          };
+          scenario.bids.push(bid);
           drawer.close();
           renderCard();
+          DA.activityLog.record({
+            module: 'Scenarios',
+            actionType: 'Attached',
+            configurationName: 'Bid ' + bid.bidNumber + ' · ' + bid.bidName,
+            configurationId: bid.bidNumber,
+            packetId: context.packet && context.packet.packetId,
+            scenarioId: scenario.name || scenario.title,
+            accountId: bid.bidNumber,
+            previousValue: null,
+            newValue: { 'Bid Number': bid.bidNumber, 'Bid Name': bid.bidName, 'Shipping Profile': bid.shippingProfile },
+            changeDescription: 'Simulated new bid ' + bid.bidNumber + ' and attached it to ' + (scenario.name || scenario.title)
+          });
         }
       });
 

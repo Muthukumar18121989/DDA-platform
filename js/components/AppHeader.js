@@ -42,6 +42,16 @@
       ]),
       el('div', { className: 'app-header__actions' }, [
         el('a', {
+          className: 'app-header__nav-link' + (options.current === 'activity-log' ? ' is-current' : ''),
+          attrs: { href: '#activity-log', 'aria-current': options.current === 'activity-log' ? 'page' : false },
+          on: {
+            click: function (event) {
+              event.preventDefault();
+              DA.app.navigate('activity-log');
+            }
+          }
+        }, [DA.icons.history(16), el('span', { text: 'Activity Log' })]),
+        el('a', {
           className: 'app-header__style-guide',
           attrs: { href: '#style-guide' },
           on: {

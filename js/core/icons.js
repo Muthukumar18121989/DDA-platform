@@ -18,6 +18,16 @@
     );
   }
 
+  /** A clock wound back: change history. */
+  function history(size) {
+    return svg(
+      '<path ' + STROKE + ' d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/>' +
+      '<path ' + STROKE + ' d="M4.5 4.5v3.2h3.2"/>' +
+      '<path ' + STROKE + ' d="M12 8v4.2l2.8 1.8"/>',
+      { size: size || 18 }
+    );
+  }
+
   function search(size) {
     return svg(
       '<circle ' + STROKE + ' cx="11" cy="11" r="6.25"/>' +
@@ -439,6 +449,7 @@
     sort: sort,
     gridView: gridView,
     tableViewIcon: tableViewIcon,
-    upsShield: upsShield
+    upsShield: upsShield,
+    history: history
   };
 })(window.DA);
