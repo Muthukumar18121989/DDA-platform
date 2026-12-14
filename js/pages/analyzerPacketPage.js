@@ -1343,7 +1343,7 @@
       // stays outside it, as a plain sibling: .page-actions already carries
       // its own margin-top for the gap above it, and stacking that on top
       // of view-stack's own gap would double it up.
-      var changes = DA.ChangeSet({ module: 'Pricing', configurationName: 'Pricing adjustment' });
+      var changes = DA.ChangeSet({ module: 'Pricing', configurationName: 'Pricing adjustment', level: 'L0' });
       return el('div', {}, [
         el('div', { className: 'view-stack' }, [
           scenarioBidFilters(),
@@ -1383,6 +1383,7 @@
       var changes = DA.ChangeSet({
         module: 'Dimensional Weight',
         configurationName: 'Dim Divisor services',
+        level: 'L0',
         onSaved: function () { dimDivisorRows = working.slice(); }
       });
       var tableMount = el('div', {});

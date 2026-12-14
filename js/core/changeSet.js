@@ -208,6 +208,9 @@
     }
 
     function stage(entry) {
+      if (!entry.configurationLevel && defaults.level) {
+        entry = Object.assign({}, entry, { configurationLevel: defaults.level });
+      }
       structural.push(entry);
       refreshStatus();
     }
