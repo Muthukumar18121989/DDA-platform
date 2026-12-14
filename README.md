@@ -238,8 +238,9 @@ pagination; and a detail drawer with the before/after values.
   predefined minimum incentive that the final incentive may not fall below,
   has no editable screen yet, so nothing is recorded at L4. Scenario and
   account events carry no level.
-- **Open:** there is no UI yet for detaching accounts or services, activating scenarios, or adding
-  a reason, so those actions are supported by the store but not recorded.
+- **Open:** there is no UI yet for detaching accounts or services or
+  activating scenarios, so those actions are supported by the store but not
+  recorded.
 
 ## Tables stay tables
 
