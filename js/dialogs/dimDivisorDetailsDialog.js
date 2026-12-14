@@ -25,6 +25,7 @@
     var changes = DA.ChangeSet({
       module: 'Dimensional Weight',
       configurationName: 'Dim Divisor · ' + service,
+      level: 'L0',
       serviceId: service
     });
 

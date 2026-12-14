@@ -225,9 +225,14 @@ pagination; and a detail drawer with the before/after values.
   in the same transaction as the configuration change and takes the user
   from the authenticated session. Swap the adapter with
   `DA.activityLog.setAdapter({ insert, all })`; nothing else changes.
-- **Open:** configuration level (L0, L1, L2, L4) is stored as `null` until
-  the mapping from this app's terms to those levels is confirmed. There is no
-  UI yet for detaching accounts or services, activating scenarios, or adding
+- **Configuration level** follows the four incentive levels of one pricing
+  model and bid: **L0** base pricing (Dim Divisor, Adjustments), **L1**
+  service-level incentives (Services rates, weight bands and method,
+  Accessorials), **L2** tier incentives (Tier Incentives). **L4**, the
+  predefined minimum incentive that the final incentive may not fall below,
+  has no editable screen yet, so nothing is recorded at L4. Scenario and
+  account events carry no level.
+- **Open:** there is no UI yet for detaching accounts or services, activating scenarios, or adding
   a reason, so those actions are supported by the store but not recorded.
 
 ## Tables stay tables

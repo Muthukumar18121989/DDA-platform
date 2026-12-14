@@ -67,7 +67,7 @@
   function tierIncentivesView() {
     var C = DA.components;
     var tier = DA.data.tierIncentive;
-    var changes = DA.ChangeSet({ module: 'Tier Incentives', configurationName: tier.tier + ' incentives' });
+    var changes = DA.ChangeSet({ module: 'Tier Incentives', configurationName: tier.tier + ' incentives', level: 'L2' });
 
     function bandLabel(index) {
       return 'Band ' + (index + 1) + (tier.bands[index].target ? ' (target)' : '');
@@ -504,6 +504,7 @@
     var planName = leaf ? (leaf.path ? leaf.path.join(' › ') : leaf.label) : 'Service incentive';
     var changes = DA.ChangeSet({
       module: 'Incentives',
+      level: 'L1',
       configurationName: planName,
       serviceId: leaf && leaf.label,
       onSaved: function () { savedMethod = method; }
@@ -1021,7 +1022,7 @@
   function accessorialPlan(leaf) {
     var C = DA.components;
     var planName = leaf ? (leaf.path ? leaf.path.join(' › ') : leaf.label) : 'Accessorial incentive';
-    var changes = DA.ChangeSet({ module: 'Accessorials', configurationName: planName });
+    var changes = DA.ChangeSet({ module: 'Accessorials', configurationName: planName, level: 'L1' });
 
     function coreService(row) {
       return [row.movement, row.mode, row.serviceGroup, row.service].join('-');
