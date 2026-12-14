@@ -1390,8 +1390,13 @@
 
       function removeService(row) {
         var label = row.coreServiceLabel || [row.movement, row.mode, row.serviceGroup].join('-');
+        var at = working.indexOf(row);
         working = working.filter(function (other) { return other !== row; });
         changes.stage({
+          undo: function () {
+            working.splice(Math.min(at, working.length), 0, row);
+            renderTable();
+          },
           module: 'Dimensional Weight',
           actionType: 'Deleted',
           configurationName: 'Dim Divisor · ' + label,

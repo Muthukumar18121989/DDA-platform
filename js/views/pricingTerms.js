@@ -274,7 +274,18 @@
         var added = { id: 'wb' + store.nextBandId, from: String(Number(value) + 1) + '+', to: '', rate: band.rate,
           rates: band.rates.slice() };
         bands.push(added);
+        var boundedFrom = band.from;
         changes.stage({
+          // Undo from the review drawer: drop the new band and reopen the
+          // one it bounded, as it was before.
+          undo: function () {
+            var at = bands.indexOf(added);
+            if (at !== -1) bands.splice(at, 1);
+            changes.forget(added.id + ':');
+            band.to = '';
+            band.from = boundedFrom + '+';
+            render();
+          },
           module: 'Dimensional Weight',
           actionType: 'Created',
           configurationName: planName + ' weight bands',
@@ -294,6 +305,10 @@
       var previous = { Band: bandRange(band) };
       zones.forEach(function (zone, i) { previous['Zone ' + zone] = band.rates[i]; });
       changes.stage({
+        undo: function () {
+          bands.splice(Math.min(index, bands.length), 0, band);
+          render();
+        },
         module: 'Dimensional Weight',
         actionType: 'Deleted',
         configurationName: planName + ' weight bands',
@@ -574,6 +589,7 @@
             if (method !== savedMethod) {
               changes.stage({
                 stageKey: 'incentive-method',
+                undoHint: 'Switch Incentive Method back to ' + savedMethod + ' to undo this',
                 module: 'Incentives',
                 actionType: 'Updated',
                 configurationName: planName,
