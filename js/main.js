@@ -96,6 +96,14 @@
       }
     },
 
+    'activity-log': {
+      // Global, like the style guide: it returns to whichever screen it
+      // was opened from.
+      render: function () {
+        return DA.pages.ActivityLogPage({ onBack: function () { navigate(returnViewName); } });
+      }
+    },
+
     'style-guide': {
       // Reachable from the header on any screen, so it returns to whichever
       // one that was rather than always landing back on the packets list.
@@ -109,17 +117,21 @@
   // style guide from the style guide (unlikely, but a stray click away)
   // doesn't get stuck pointing at its own route.
   var lastViewName = 'packets';
+  // Where the Activity Log's Back goes: the last screen in the main flow.
+  var returnViewName = 'packets';
 
   function navigate(name, params) {
     var view = views[name] || views.packets;
     if (name !== 'style-guide') lastViewName = name;
+    if (name !== 'style-guide' && name !== 'activity-log') returnViewName = name;
     var header = view.header ? view.header() : {};
 
     DA.dom.clear(headerSlot).appendChild(
       DA.components.AppHeader({
         productName: 'Digital Analyzer',
         user: DA.session.currentUser,
-        backLink: header.backLink
+        backLink: header.backLink,
+        current: name
       })
     );
 

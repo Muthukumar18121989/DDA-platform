@@ -74,17 +74,6 @@
     profit: DA.icons.dollarCircle
   };
 
-  /** A figure with an inline edit affordance -- the Adjustments dollar cell. */
-  function editableCell(value) {
-    return el('span', { className: 'cell-value' }, [
-      el('span', { text: value }),
-      el('button', {
-        className: 'icon-action u-tap-target',
-        attrs: { type: 'button', 'aria-label': 'Edit ' + value }
-      }, [DA.icons.pencil(13)])
-    ]);
-  }
-
   function emptyView(label) {
     return function () {
       return el('div', { className: 'card' }, [
@@ -105,6 +94,43 @@
     var packet = options.packet || {};
     var customer = packet.customerName || '-';
     var scenarios = packet.scenarios || [];
+
+    // Page-held state for the editable terms below, so a value saved on one
+    // visit to a tab is still there on the next.
+    var adjustment = { amount: '$0' };
+    var dimDivisorRows = DA.data.packetDimDivisor.map(function (row) { return Object.assign({}, row); });
+
+    /** Scopes activity records made on this page to the packet and the picked scenario and bid. */
+    function logScope(scenario, bid) {
+      DA.activityLog.setContext({ packetId: packet.packetId || null, scenario: scenario || null, bid: bid || null });
+    }
+    logScope(scenarios[0] && scenarios[0].name, customer + ' MAIN');
+
+    /** Choose Scenario / Choose Bid pickers that keep the activity scope in step. */
+    function scopedPickers(defaultScenario) {
+      var scope = { scenario: defaultScenario, bid: customer + ' MAIN' };
+      logScope(scope.scenario, scope.bid);
+      return [
+        el('div', { className: 'view-filters__field' }, [
+          C.SelectField({
+            label: 'Choose Scenario',
+            value: scope.scenario,
+            options: scenarios.map(function (scenario) {
+              return { value: scenario.name, label: scenario.name };
+            }),
+            onChange: function (value) { scope.scenario = value; logScope(scope.scenario, scope.bid); }
+          })
+        ]),
+        el('div', { className: 'view-filters__field' }, [
+          C.SelectField({
+            label: 'Choose Bid',
+            value: scope.bid,
+            options: accountOptions(),
+            onChange: function (value) { scope.bid = value; logScope(scope.scenario, scope.bid); }
+          })
+        ])
+      ];
+    }
 
     function withCustomer(text) {
       return String(text).replace('{customer}', customer);
@@ -884,23 +910,9 @@
     /** Filter row for the pricing term views. */
     function pricingFilters() {
       return el('div', { className: 'card' }, [
-        el('div', { className: 'view-filters' }, [
-          el('div', { className: 'view-filters__field' }, [
-            C.SelectField({
-              label: 'Choose Scenario',
-              value: scenarios[scenarios.length - 1] && scenarios[scenarios.length - 1].name,
-              options: scenarios.map(function (scenario) {
-                return { value: scenario.name, label: scenario.name };
-              })
-            })
-          ]),
-          el('div', { className: 'view-filters__field' }, [
-            C.SelectField({
-              label: 'Choose Bid',
-              value: customer + ' MAIN',
-              options: accountOptions()
-            })
-          ]),
+        el('div', { className: 'view-filters' }, scopedPickers(
+          scenarios[scenarios.length - 1] && scenarios[scenarios.length - 1].name
+        ).concat([
           C.Button({
             label: 'Reset',
             variant: 'ghost',
@@ -914,7 +926,7 @@
             icon: DA.icons.chevronRight(14, ''),
             iconPosition: 'end'
           })
-        ])
+        ]))
       ]);
     }
 
@@ -1191,30 +1203,14 @@
     /** Filter row shared by Adjustments and Other Terms: scenario and bid pickers plus Reset. */
     function scenarioBidFilters() {
       return el('div', { className: 'card' }, [
-        el('div', { className: 'view-filters' }, [
-          el('div', { className: 'view-filters__field' }, [
-            C.SelectField({
-              label: 'Choose Scenario',
-              value: scenarios[0] && scenarios[0].name,
-              options: scenarios.map(function (scenario) {
-                return { value: scenario.name, label: scenario.name };
-              })
-            })
-          ]),
-          el('div', { className: 'view-filters__field' }, [
-            C.SelectField({
-              label: 'Choose Bid',
-              value: customer + ' MAIN',
-              options: accountOptions()
-            })
-          ]),
+        el('div', { className: 'view-filters' }, scopedPickers(scenarios[0] && scenarios[0].name).concat([
           C.Button({
             label: 'Reset',
             variant: 'ghost',
             icon: DA.icons.refresh(15),
             iconPosition: 'end'
           })
-        ])
+        ]))
       ]);
     }
 
@@ -1347,6 +1343,7 @@
       // stays outside it, as a plain sibling: .page-actions already carries
       // its own margin-top for the gap above it, and stacking that on top
       // of view-stack's own gap would double it up.
+      var changes = DA.ChangeSet({ module: 'Pricing', configurationName: 'Pricing adjustment' });
       return el('div', {}, [
         el('div', { className: 'view-stack' }, [
           scenarioBidFilters(),
@@ -1360,17 +1357,18 @@
                   key: 'amount',
                   label: 'Dollar Amount',
                   width: '330px',
-                  render: function (row) { return editableCell(row.amount); }
+                  render: function (row) {
+                    return changes.cell(row.amount, {
+                      field: 'Dollar amount',
+                      item: 'Packet-wide adjustment',
+                      apply: function (v) { row.amount = v; }
+                    });
+                  }
                 }
               ],
-              rows: [{ amount: '$0' }]
+              rows: [adjustment]
             }),
-            el('div', { className: 'grid-footer' }, [
-              el('a', { className: 'link-with-icon', attrs: { href: '#save-changes' } }, [
-                DA.icons.save(15),
-                el('span', { text: 'Save Changes' })
-              ])
-            ])
+            el('div', { className: 'grid-footer' }, [changes.saveLink()])
           ])
         ]),
         updatePacketCta()
@@ -1379,6 +1377,43 @@
 
     /** Other Terms > Dim Divisor: the DIM weight divisor set per service. */
     function dimDivisorView() {
+      // Removals apply to a working copy until Save Changes, so a removal
+      // that's never saved is never shown again (and never logged).
+      var working = dimDivisorRows.slice();
+      var changes = DA.ChangeSet({
+        module: 'Dimensional Weight',
+        configurationName: 'Dim Divisor services',
+        onSaved: function () { dimDivisorRows = working.slice(); }
+      });
+      var tableMount = el('div', {});
+
+      function removeService(row) {
+        var label = row.coreServiceLabel || [row.movement, row.mode, row.serviceGroup].join('-');
+        working = working.filter(function (other) { return other !== row; });
+        changes.stage({
+          module: 'Dimensional Weight',
+          actionType: 'Deleted',
+          configurationName: 'Dim Divisor · ' + label,
+          serviceId: label,
+          previousValue: {
+            Service: label,
+            'Incentive Type': row.incentiveType,
+            'Divisor Code': row.divisorCode,
+            'Cubic volume threshold (cu.in)': row.cubicVolumeFrom,
+            'Dimensional divisor': row.divisor
+          },
+          newValue: null,
+          changeDescription: 'Removed ' + label + ' from Dim Divisor (divisor ' + row.divisor + ')'
+        });
+        renderTable();
+      }
+
+      function renderTable() {
+        DA.dom.clear(tableMount).appendChild(buildTable());
+      }
+
+      renderTable();
+
       // Only the filters+table pair goes in view-stack -- updatePacketCta()
       // stays outside it, as a plain sibling: .page-actions already carries
       // its own margin-top for the gap above it, and stacking that on top
@@ -1390,7 +1425,15 @@
             el('div', { style: { padding: 'var(--space-4)' } }, [
               C.Button({ label: 'Add Service', variant: 'secondary', icon: DA.icons.plusCircle(16) })
             ]),
-            C.DataTable({
+            tableMount,
+            el('div', { className: 'grid-footer' }, [changes.saveLink()])
+          ])
+        ]),
+        updatePacketCta()
+      ]);
+
+      function buildTable() {
+        return C.DataTable({
               caption: 'Dim divisor',
               embedded: true,
               headerTone: 'warm',
@@ -1444,20 +1487,18 @@
                   key: 'remove',
                   label: '',
                   width: '56px',
-                  render: function () {
+                  render: function (row) {
                     return el('button', {
                       className: 'icon-action icon-action--danger u-tap-target',
-                      attrs: { type: 'button', 'aria-label': 'Remove service' }
+                      attrs: { type: 'button', 'aria-label': 'Remove ' + (row.coreServiceLabel || 'service') },
+                      on: { click: function () { removeService(row); } }
                     }, [DA.icons.trash(14)]);
                   }
                 }
               ],
-              rows: DA.data.packetDimDivisor
-            })
-          ])
-        ]),
-        updatePacketCta()
-      ]);
+              rows: working
+            });
+      }
     }
 
     /**

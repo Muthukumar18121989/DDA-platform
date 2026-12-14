@@ -13,24 +13,20 @@
 
   DA.dialogs = DA.dialogs || {};
 
-  /** A figure with an inline edit affordance, matching Pricing Terms' cells. */
-  function editableCell(value, options) {
-    options = options || {};
-    return el('span', { className: 'cell-value' }, [
-      el('span', { className: options.italic ? 'u-italic' : '', text: value }),
-      el('button', {
-        className: 'icon-action u-tap-target',
-        attrs: { type: 'button', 'aria-label': 'Edit ' + value }
-      }, [DA.icons.pencil(13)])
-    ]);
-  }
-
   /**
    * @param {Object} row  the Dim Divisor table row whose Structure Details
    *                      link was clicked -- carries the divisor code shown
    */
   DA.dialogs.DimDivisorDetailsDialog = function DimDivisorDetailsDialog(row) {
     var C = DA.components;
+    var service = row.coreServiceLabel || row.serviceGroup;
+    // Edits here are held until Apply, which records them; Cancel, Escape
+    // or closing the dialog drops them without a trace in the log.
+    var changes = DA.ChangeSet({
+      module: 'Dimensional Weight',
+      configurationName: 'Dim Divisor · ' + service,
+      serviceId: service
+    });
 
     var grid = el('table', { className: 'matrix' }, [
       el('caption', { className: 'u-visually-hidden', text: 'Cubic volume threshold bands' }),
@@ -49,9 +45,19 @@
       ]),
       el('tbody', {}, [
         el('tr', {}, [
-          el('td', { className: 'matrix__cell' }, [editableCell(row.cubicVolumeFrom || '0.0')]),
-          el('td', { className: 'matrix__cell' }, [editableCell('or more', { italic: true })]),
-          el('td', { className: 'matrix__cell' }, [editableCell(row.divisor || '-')]),
+          el('td', { className: 'matrix__cell' }, [changes.cell(row.cubicVolumeFrom || '0.0', {
+            field: 'Cubic volume threshold (cu.in)',
+            item: service,
+            apply: function (v) { row.cubicVolumeFrom = v; }
+          })]),
+          el('td', { className: 'matrix__cell' }, [el('span', { className: 'cell-value' }, [
+            el('span', { className: 'u-italic', text: 'or more' })
+          ])]),
+          el('td', { className: 'matrix__cell' }, [changes.cell(row.divisor || '-', {
+            field: 'Dimensional divisor',
+            item: service,
+            apply: function (v) { row.divisor = v; }
+          })]),
           el('td', {}, [
             el('button', {
               className: 'icon-action u-tap-target',
@@ -85,13 +91,19 @@
         ])
       ]),
       el('div', { className: 'dialog-footer' }, [
+        changes.statusNode(),
         C.Button({
           label: 'Apply',
           variant: 'primary',
           shape: 'pill',
           icon: DA.icons.chevronRight(14, ''),
           iconPosition: 'end',
-          onClick: function () { modal.close(); }
+          onClick: function () {
+            changes.save().then(function () {
+              modal.close();
+              
+            }, function () { /* the status line already says it failed */ });
+          }
         }),
         C.Button({
           label: 'Cancel',
