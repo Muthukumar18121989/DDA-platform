@@ -93,19 +93,26 @@
       ]),
       el('div', { className: 'dialog-footer' }, [
         changes.statusNode(),
-        C.Button({
-          label: 'Apply',
-          variant: 'primary',
-          shape: 'pill',
-          icon: DA.icons.chevronRight(14, ''),
-          iconPosition: 'end',
-          onClick: function () {
-            changes.save().then(function () {
-              modal.close();
-              
-            }, function () { /* the status line already says it failed */ });
-          }
-        }),
+        (function () {
+          var apply = C.Button({
+            label: 'Apply',
+            variant: 'primary',
+            shape: 'pill',
+            icon: DA.icons.chevronRight(14, ''),
+            iconPosition: 'end',
+            onClick: function () {
+              // Apply opens the review drawer; the dialog closes only once
+              // the changes are confirmed (or there were none to save).
+              changes.save().then(function (rows) {
+                if (rows) modal.close();
+              }, function () { /* the status line already says it failed */ });
+            }
+          });
+          changes.trackLabel(apply.querySelector('span'), function (n) {
+            return n ? 'Apply ' + n + (n === 1 ? ' change' : ' changes') : 'Apply';
+          });
+          return apply;
+        })(),
         C.Button({
           label: 'Cancel',
           variant: 'link',

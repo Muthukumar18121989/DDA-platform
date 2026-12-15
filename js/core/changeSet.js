@@ -68,6 +68,7 @@
     var pending = [];        // value edits: { key, meta, from, to, node }
     var structural = [];     // whole activity entries
     var statusNodes = [];
+    var labelNodes = [];
     var lastMessage = '';
     var uid = 0;
 
@@ -81,9 +82,18 @@
       });
     }
 
+    function saveLabel() {
+      var n = count();
+      return n ? 'Save ' + n + (n === 1 ? ' change' : ' changes') : 'Save Changes';
+    }
+
     function refreshStatus() {
       var n = count();
       setStatus(n ? n + (n === 1 ? ' unsaved change' : ' unsaved changes') : '', n ? 'pending' : null);
+      labelNodes.forEach(function (node) {
+        if (node.labelFor) node.textContent = node.labelFor(n);
+        else node.textContent = saveLabel();
+      });
     }
 
     function findPending(key) {
@@ -244,12 +254,175 @@
       };
     }
 
-    /** Applies and records every staged change. Resolves to the records written. */
+    /**
+     * Save Changes: opens the review drawer listing every staged change.
+     * Resolves to the records written once the user confirms, or to null
+     * if they close the drawer without confirming (nothing is saved then).
+     */
     function save() {
       if (!count()) {
         setStatus('No changes to save', null);
         return Promise.resolve([]);
       }
+      return new Promise(function (resolve, reject) {
+        openReview(function (reason) {
+          return commitAll(reason).then(resolve, function (error) { reject(error); throw error; });
+        }, function () { resolve(null); });
+      });
+    }
+
+    /* ---- Review drawer -------------------------------------------------- */
+
+    function openReview(onConfirm, onDismiss) {
+      var C = DA.components;
+      var listMount = el('div', { className: 'change-review__list' });
+      var countNode = el('p', { className: 'change-review__count' });
+      var errorNode = el('p', { className: 'change-review__error', attrs: { role: 'alert' } });
+      var confirmed = false;
+
+      var reasonField = C.Field({
+        label: 'Reason for change (optional)',
+        multiline: true,
+        rows: 3,
+        hint: 'Saved with each change in the Activity Log.'
+      });
+
+      var confirmButton = C.Button({
+        label: 'Confirm and save',
+        variant: 'primary',
+        shape: 'pill',
+        onClick: confirm
+      });
+
+      function confirm() {
+        if (confirmed || !count()) return;
+        confirmed = true;
+        confirmButton.disabled = true;
+        onConfirm(reasonField.input.value.trim()).then(function () {
+          drawer.close();
+        }, function () {
+          confirmed = false;
+          confirmButton.disabled = false;
+          errorNode.textContent = 'Save failed. Nothing was recorded. Try again.';
+        });
+      }
+
+      function diffLine(from, to) {
+        return el('p', { className: 'change-review__diff' }, [
+          el('span', { className: 'change-review__old', text: displayValue(from) }),
+          el('span', { className: 'change-review__arrow', attrs: { 'aria-label': 'changed to' }, text: '→' }),
+          el('span', { className: 'change-review__new', text: displayValue(to) })
+        ]);
+      }
+
+      function removeButton(label, onRemove, disabledReason) {
+        return el('button', {
+          className: 'icon-action icon-action--danger u-tap-target change-review__remove',
+          attrs: {
+            type: 'button',
+            'aria-label': 'Remove change: ' + label,
+            disabled: Boolean(disabledReason),
+            title: disabledReason || 'Remove this change'
+          },
+          on: { click: onRemove }
+        }, [DA.icons.trash(14)]);
+      }
+
+      function renderList() {
+        var n = count();
+        countNode.textContent = n + (n === 1 ? ' change' : ' changes') + ' will be saved and recorded in the Activity Log.';
+        DA.dom.clear(listMount);
+
+        structural.forEach(function (entry) {
+          var label = entry.changeDescription || entry.configurationName;
+          listMount.appendChild(el('div', { className: 'change-review__item' }, [
+            el('div', { className: 'change-review__body' }, [
+              el('p', { className: 'change-review__title' }, [
+                el('span', { className: 'badge badge--' + (entry.actionType === 'Deleted' ? 'error' : entry.actionType === 'Created' ? 'success' : 'info') + ' activity-action', text: entry.actionType }),
+                el('span', { text: entry.configurationName })
+              ]),
+              el('p', { className: 'change-review__desc', text: label })
+            ]),
+            removeButton(label, function () {
+              if (!entry.undo) return;
+              entry.undo();
+              structural = structural.filter(function (other) { return other !== entry; });
+              afterRemove();
+            }, entry.undo ? null : (entry.undoHint || 'Undo this in the grid itself'))
+          ]));
+        });
+
+        pending.forEach(function (change) {
+          var meta = change.meta;
+          var label = meta.field + (meta.item ? ' · ' + meta.item : '');
+          listMount.appendChild(el('div', { className: 'change-review__item' }, [
+            el('div', { className: 'change-review__body' }, [
+              el('p', { className: 'change-review__title' }, [el('span', { text: label })]),
+              diffLine(change.from, change.to)
+            ]),
+            removeButton(label, function () {
+              pending = pending.filter(function (other) { return other !== change; });
+              change.render(change.from);
+              afterRemove();
+            })
+          ]));
+        });
+      }
+
+      function afterRemove() {
+        refreshStatus();
+        if (!count()) {
+          drawer.close();
+          setStatus('All changes removed. Nothing was saved.', null);
+          return;
+        }
+        renderList();
+        var first = listMount.querySelector('.change-review__remove:not([disabled])');
+        (first || confirmButton).focus();
+      }
+
+      var drawer = C.Modal({
+        variant: 'drawer',
+        title: 'Review changes',
+        body: el('div', {
+          className: 'drawer-form change-review',
+          on: {
+            keydown: function (event) {
+              // Enter confirms from anywhere but the reason box, where it
+              // starts a new line.
+              if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA' &&
+                  !(event.target.tagName === 'BUTTON' && event.target !== confirmButton)) {
+                event.preventDefault();
+                confirm();
+              }
+            }
+          }
+        }, [
+          countNode,
+          listMount,
+          reasonField,
+          errorNode,
+          el('div', { className: 'drawer-form__actions' }, [
+            confirmButton,
+            C.Button({ label: 'Keep editing', variant: 'link', onClick: function () { drawer.close(); } })
+          ])
+        ]),
+        onClose: function () {
+          if (!confirmed) {
+            setStatus(count() ? saveLabel().replace('Save ', '') + ' not saved yet' : '', count() ? 'pending' : null);
+            if (onDismiss) onDismiss();
+          }
+        }
+      });
+
+      renderList();
+      drawer.open();
+      window.setTimeout(function () { confirmButton.focus(); }, 0);
+      return drawer;
+    }
+
+    /** Applies and records every staged change. Resolves to the records written. */
+    function commitAll(reason) {
       var edits = pending.slice();
       var structure = structural.slice();
       try {
@@ -258,11 +431,20 @@
         setStatus('Save failed. Nothing was recorded.', 'error');
         return Promise.reject(error);
       }
-      var entries = structure.concat(edits.map(entryFor));
+      var entries = structure.concat(edits.map(entryFor)).map(function (entry) {
+        var clean = Object.assign({}, entry, reason ? { reason: reason } : {});
+        delete clean.undo;
+        delete clean.undoHint;
+        delete clean.stageKey;
+        return clean;
+      });
       return DA.activityLog.recordAll(entries).then(function (rows) {
         pending = [];
         structural = [];
         edits.forEach(function (change) { change.commit(); change.render(change.to); });
+        labelNodes.forEach(function (node) {
+          node.textContent = node.labelFor ? node.labelFor(0) : saveLabel();
+        });
         setStatus('Saved ' + rows.length + (rows.length === 1 ? ' change' : ' changes') + ' to the Activity Log', 'success');
         if (defaults.onSaved) defaults.onSaved(rows);
         return rows;
@@ -287,7 +469,11 @@
           className: 'link-with-icon',
           attrs: { href: '#save-changes' },
           on: { click: function (event) { event.preventDefault(); save(); } }
-        }, [DA.icons.save(15), el('span', { text: 'Save Changes' })])
+        }, [DA.icons.save(15), (function () {
+          var label = el('span', { text: saveLabel() });
+          labelNodes.push(label);
+          return label;
+        })()])
       ]);
     }
 
@@ -299,6 +485,8 @@
       save: save,
       count: count,
       saveLink: saveLink,
+      saveLabel: saveLabel,
+      trackLabel: function (node, labelFor) { node.labelFor = labelFor; labelNodes.push(node); },
       statusNode: statusNode
     };
   };

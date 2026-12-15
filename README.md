@@ -204,10 +204,16 @@ pagination; and a detail drawer with the before/after values.
 
 - **Recording.** Editable grids use `DA.ChangeSet` (`js/core/changeSet.js`).
   The pencil stages an edit (a gold dot marks it, the old value is in its
-  tooltip); Escape or an emptied field cancels it. Only **Save Changes** (or
-  **Apply** in the Dim Divisor details dialog) applies the staged values and
-  then records one activity per change, so a cancelled or never-saved edit
-  never reaches the log. Removals and added bands are staged the same way.
+  tooltip); Escape or an emptied field cancels it. The save link counts what
+  is pending ("Save 3 changes"). **Save Changes** (or **Apply** in the Dim
+  Divisor details dialog) opens a **Review changes** drawer listing each
+  change as old → new, with a remove button per change (which reverts it in
+  the grid) and an optional **Reason for change** stored on every record.
+  **Confirm and save** (or Enter) applies the values and records one activity
+  per change; closing the drawer saves nothing. A cancelled or never-saved
+  edit never reaches the log. Removals and added bands are staged the same
+  way and can be undone from the drawer; an Incentive Method switch is undone
+  by switching back.
 - **Wired today:** Tier Incentives (thresholds, tier percentages), Services
   (zone rates, Base/Zone amounts, Incentive Method, weight bands added,
   removed or resized), Accessorials (incentive type and amount), Other Terms
@@ -232,8 +238,9 @@ pagination; and a detail drawer with the before/after values.
   predefined minimum incentive that the final incentive may not fall below,
   has no editable screen yet, so nothing is recorded at L4. Scenario and
   account events carry no level.
-- **Open:** there is no UI yet for detaching accounts or services, activating scenarios, or adding
-  a reason, so those actions are supported by the store but not recorded.
+- **Open:** there is no UI yet for detaching accounts or services or
+  activating scenarios, so those actions are supported by the store but not
+  recorded.
 
 ## Tables stay tables
 
