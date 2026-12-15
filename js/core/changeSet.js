@@ -89,6 +89,7 @@
 
     function refreshStatus() {
       var n = count();
+      if (defaults.onChange) defaults.onChange(n);
       setStatus(n ? n + (n === 1 ? ' unsaved change' : ' unsaved changes') : '', n ? 'pending' : null);
       labelNodes.forEach(function (node) {
         if (node.labelFor) node.textContent = node.labelFor(n);
@@ -209,6 +210,24 @@
 
       renderRead(value);
       return root;
+    }
+
+    /** True when a staged value edit's key starts with `prefix`. */
+    function hasPending(prefix) {
+      return pending.some(function (p) { return p.key.indexOf(prefix) === 0; });
+    }
+
+    /**
+     * A copy of the staged value edits, and a way back to it: a dialog that
+     * edits into this set restores the copy when it's cancelled.
+     */
+    function snapshot() {
+      return pending.map(function (p) { return Object.assign({}, p); });
+    }
+
+    function restore(copy) {
+      pending = copy.map(function (p) { return Object.assign({}, p); });
+      refreshStatus();
     }
 
     /** Drops staged value edits whose key starts with `prefix` (a removed row's cells). */
@@ -445,6 +464,7 @@
         labelNodes.forEach(function (node) {
           node.textContent = node.labelFor ? node.labelFor(0) : saveLabel();
         });
+        if (defaults.onChange) defaults.onChange(0);
         setStatus('Saved ' + rows.length + (rows.length === 1 ? ' change' : ' changes') + ' to the Activity Log', 'success');
         if (defaults.onSaved) defaults.onSaved(rows);
         return rows;
@@ -481,6 +501,9 @@
       cell: cell,
       stage: stage,
       forget: forget,
+      hasPending: hasPending,
+      snapshot: snapshot,
+      restore: restore,
       unstage: unstage,
       save: save,
       count: count,

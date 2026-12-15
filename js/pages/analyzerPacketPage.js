@@ -1384,7 +1384,10 @@
         module: 'Dimensional Weight',
         configurationName: 'Dim Divisor services',
         level: 'L0',
-        onSaved: function () { dimDivisorRows = working.slice(); }
+        onSaved: function () { dimDivisorRows = working.slice(); },
+        // A Structure Details edit removed in the review drawer (or saved)
+        // clears that row's pending dot.
+        onChange: function () { if (tableMount) renderTable(); }
       });
       var tableMount = el('div', {});
 
@@ -1392,6 +1395,8 @@
         var label = row.coreServiceLabel || [row.movement, row.mode, row.serviceGroup].join('-');
         var at = working.indexOf(row);
         working = working.filter(function (other) { return other !== row; });
+        // Its unsaved Structure Details edits go with it.
+        changes.forget('dd:' + (row.coreServiceLabel || row.serviceGroup) + ':');
         changes.stage({
           undo: function () {
             working.splice(Math.min(at, working.length), 0, row);
@@ -1483,10 +1488,22 @@
                       on: {
                         click: function (event) {
                           event.preventDefault();
-                          DA.dialogs.DimDivisorDetailsDialog(row).open();
+                          DA.dialogs.DimDivisorDetailsDialog(row, {
+                            changes: changes,
+                            onApplied: renderTable
+                          }).open();
                         }
                       }
-                    }, [el('span', { text: 'Structure Details' }), DA.icons.chevronRight(14, '')]);
+                    }, [
+                      el('span', { text: 'Structure Details' }),
+                      DA.icons.chevronRight(14, ''),
+                      changes.hasPending('dd:' + (row.coreServiceLabel || row.serviceGroup) + ':')
+                        ? el('span', {
+                          className: 'cell-value__marker',
+                          attrs: { title: 'Unsaved changes', 'aria-label': 'Unsaved changes' }
+                        })
+                        : null
+                    ]);
                   }
                 },
                 {

@@ -16,18 +16,28 @@
   /**
    * @param {Object} row  the Dim Divisor table row whose Structure Details
    *                      link was clicked -- carries the divisor code shown
+   * @param {Object} [options]
+   * @param {Object} [options.changes]   the Dim Divisor table's ChangeSet.
+   *        Edits made here join it, so they wait in the table's own
+   *        "Save N changes" and its review drawer with everything else.
+   * @param {Function} [options.onApplied] called after Apply closes the dialog
    */
-  DA.dialogs.DimDivisorDetailsDialog = function DimDivisorDetailsDialog(row) {
+  DA.dialogs.DimDivisorDetailsDialog = function DimDivisorDetailsDialog(row, options) {
+    options = options || {};
     var C = DA.components;
     var service = row.coreServiceLabel || row.serviceGroup;
-    // Edits here are held until Apply, which records them; Cancel, Escape
-    // or closing the dialog drops them without a trace in the log.
-    var changes = DA.ChangeSet({
+    var shared = Boolean(options.changes);
+    var changes = options.changes || DA.ChangeSet({
       module: 'Dimensional Weight',
       configurationName: 'Dim Divisor · ' + service,
       level: 'L0',
       serviceId: service
     });
+    // Apply keeps the edits pending in the table; Cancel, Escape or closing
+    // the dialog puts the set back the way it was when the dialog opened.
+    var before = shared ? changes.snapshot() : null;
+    var applied = false;
+    var keyPrefix = 'dd:' + service + ':';
 
     var grid = el('table', { className: 'matrix' }, [
       el('caption', { className: 'u-visually-hidden', text: 'Cubic volume threshold bands' }),
@@ -47,6 +57,9 @@
       el('tbody', {}, [
         el('tr', {}, [
           el('td', { className: 'matrix__cell' }, [changes.cell(row.cubicVolumeFrom || '0.0', {
+            key: keyPrefix + 'volume',
+            configurationName: 'Dim Divisor · ' + service,
+            serviceId: service,
             field: 'Cubic volume threshold (cu.in)',
             item: service,
             apply: function (v) { row.cubicVolumeFrom = v; }
@@ -55,6 +68,9 @@
             el('span', { className: 'u-italic', text: 'or more' })
           ])]),
           el('td', { className: 'matrix__cell' }, [changes.cell(row.divisor || '-', {
+            key: keyPrefix + 'divisor',
+            configurationName: 'Dim Divisor · ' + service,
+            serviceId: service,
             field: 'Dimensional divisor',
             item: service,
             apply: function (v) { row.divisor = v; }
@@ -92,7 +108,7 @@
         ])
       ]),
       el('div', { className: 'dialog-footer' }, [
-        changes.statusNode(),
+        shared ? null : changes.statusNode(),
         (function () {
           var apply = C.Button({
             label: 'Apply',
@@ -101,16 +117,23 @@
             icon: DA.icons.chevronRight(14, ''),
             iconPosition: 'end',
             onClick: function () {
-              // Apply opens the review drawer; the dialog closes only once
-              // the changes are confirmed (or there were none to save).
+              if (shared) {
+                // Kept pending: the table's Save reviews and records them.
+                applied = true;
+                modal.close();
+                if (options.onApplied) options.onApplied();
+                return;
+              }
               changes.save().then(function (rows) {
                 if (rows) modal.close();
               }, function () { /* the status line already says it failed */ });
             }
           });
-          changes.trackLabel(apply.querySelector('span'), function (n) {
-            return n ? 'Apply ' + n + (n === 1 ? ' change' : ' changes') : 'Apply';
-          });
+          if (!shared) {
+            changes.trackLabel(apply.querySelector('span'), function (n) {
+              return n ? 'Apply ' + n + (n === 1 ? ' change' : ' changes') : 'Apply';
+            });
+          }
           return apply;
         })(),
         C.Button({
@@ -124,7 +147,10 @@
     var modal = C.Modal({
       titleRule: true,
       title: 'Details',
-      body: body
+      body: body,
+      onClose: function () {
+        if (shared && !applied) changes.restore(before);
+      }
     });
 
     return modal;
