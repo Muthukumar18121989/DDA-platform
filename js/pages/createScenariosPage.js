@@ -191,6 +191,10 @@
     // of the left.
     var summaryMount = el('div', {});
     var summaryOption = 'option1';
+    /** Only Option 1 is offered for now, so the Option 1/2/3 switch is
+        hidden. Options 2 and 3 stay built: set this back to true to bring
+        the switch (and both layouts) back. */
+    var SHOW_SUMMARY_OPTION_SWITCH = false;
 
     function renderSummary() {
       DA.dom.clear(summaryMount).appendChild(
@@ -330,12 +334,14 @@
 
     var panel = el('section', { className: 'panel panel--auto' }, [
       el('div', { className: 'panel__content' }, [
-        el('div', { className: 'summary-option-switch' }, [summaryOptionSwitch]),
+        SHOW_SUMMARY_OPTION_SWITCH
+          ? el('div', { className: 'summary-option-switch' }, [summaryOptionSwitch])
+          : null,
         summaryMount,
         C.Alert({ message: 'Active Bids sourced for existing customers' }),
         scenarioList,
         el('div', {}, [createScenarioButton])
-      ])
+      ].filter(Boolean))
     ]);
 
     var actions = el('div', { className: 'page-actions page-actions--wide' }, [
