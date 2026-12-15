@@ -992,10 +992,15 @@
     });
   }
 
+  /** Only Option 3 (left-pane hierarchy) is offered for now on the Services
+      and Accessorials tabs, so their Option 1/2/3 switch is hidden. Options
+      1 and 2 stay built: set this back to true to bring the switch back. */
+  var SHOW_PLAN_VIEW_OPTION_SWITCH = false;
+
   /** Services tab: Option 1 (tree) / Option 2 (dropdown) / Option 3 (left-pane hierarchy), swapped live. */
   function servicesViewSwitchable() {
     var C = DA.components;
-    var option = 'option2';
+    var option = 'option3';
     var mount = el('div', { className: 'card' });
 
     function render() {
@@ -1023,9 +1028,11 @@
     render();
 
     return el('div', {}, [
-      el('div', { className: 'plan-view-option-switch' }, [switcher]),
+      SHOW_PLAN_VIEW_OPTION_SWITCH
+        ? el('div', { className: 'plan-view-option-switch' }, [switcher])
+        : null,
       mount
-    ]);
+    ].filter(Boolean));
   }
 
   /* ---- Accessorials -------------------------------------------------------- */
@@ -1160,7 +1167,7 @@ changes.saveLink()
   /** Accessorials tab: Option 1 (tree) / Option 2 (dropdown) / Option 3 (left-pane hierarchy), swapped live. */
   function accessorialsViewSwitchable() {
     var C = DA.components;
-    var option = 'option2';
+    var option = 'option3';
     var mount = el('div', { className: 'card' });
 
     function render() {
@@ -1188,9 +1195,11 @@ changes.saveLink()
     render();
 
     return el('div', {}, [
-      el('div', { className: 'plan-view-option-switch' }, [switcher]),
+      SHOW_PLAN_VIEW_OPTION_SWITCH
+        ? el('div', { className: 'plan-view-option-switch' }, [switcher])
+        : null,
       mount
-    ]);
+    ].filter(Boolean));
   }
 
   /**
