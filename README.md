@@ -198,8 +198,8 @@ two deliberate semantic changes noted below.
 ## Activity Log
 
 Every committed configuration change is written to an audit log and listed on
-the **Activity Log** page (header link, any screen): filters by keyword, date
-range, user, module, configuration level and action; sortable columns;
+the **Activity Log** page (header link, any screen): the title on the left and one search box on the right that matches
+user, module, level, action, configuration, IDs and reason; sortable columns;
 pagination; and a detail drawer with the before/after values.
 
 - **Recording.** Editable grids use `DA.ChangeSet` (`js/core/changeSet.js`).

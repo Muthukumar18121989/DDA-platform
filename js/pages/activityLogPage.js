@@ -6,7 +6,7 @@
  * adapter points at a server. Records are read-only here: there is no edit
  * or delete affordance anywhere on the page or in the detail drawer.
  *
- * Layout: heading + a compact line of summary figures, one filter row,
+ * Layout: heading on the left with the search box on its right,
  * the log table with sortable columns, and pagination. A row's View opens
  * the detail drawer with the before/after comparison.
  */
@@ -188,96 +188,35 @@
     var log = DA.activityLog;
 
     var state = {
-      search: '', from: '', to: '', user: '', module: '', level: '', action: '',
+      search: '',
       sortKey: 'created_at', sortDir: 'desc', page: 1, pageSize: 20
     };
     var requestId = 0;
-    var knownUsers = [];
 
-    var statsMount = el('div', { className: 'activity-stats' });
-    var filtersMount = el('div', {});
+    var filtersMount = el('div', { className: 'activity-log__search' });
     var tableMount = el('div', { className: 'activity-table' });
     var pagerMount = el('div', {});
     var liveRegion = el('p', { className: 'u-visually-hidden', attrs: { role: 'status', 'aria-live': 'polite' } });
 
     function hasFilters() {
-      return Boolean(state.search || state.from || state.to || state.user || state.module || state.level || state.action);
+      return Boolean(state.search);
     }
 
-    /* Summary figures: compact, one line, not dashboard tiles. */
-    function renderStats(stats) {
-      function stat(label, value) {
-        return el('div', { className: 'activity-stats__item' }, [
-          el('span', { className: 'activity-stats__value', text: String(value) }),
-          el('span', { className: 'activity-stats__label', text: label })
-        ]);
-      }
-      DA.dom.clear(statsMount).appendChild(el('div', { className: 'activity-stats__row' }, [
-        stat('Total activities', stats.total),
-        stat('Changes today', stats.today),
-        stat(stats.users === 1 ? 'User' : 'Users', stats.users),
-        stat('Last activity', stats.last ? formatWhen(stats.last) : '—')
-      ]));
-    }
-
-    function selectOptions(values, allLabel) {
-      return [{ value: '', label: allLabel }].concat(values.map(function (v) { return { value: v, label: v }; }));
-    }
-
-    function dateField(label, key) {
-      var field = C.Field({ label: label, type: 'date', value: state[key] });
-      field.input.addEventListener('change', function () {
-        state[key] = field.input.value;
-        state.page = 1;
-        load();
-      });
-      return field;
-    }
-
+    /*
+     * One search box: it matches user, module, level, action, configuration,
+     * description, IDs and reason, so no separate filter controls are needed.
+     */
     function renderFilters() {
-      function select(label, key, values, allLabel) {
-        return el('div', { className: 'view-filters__field activity-filters__select' }, [
-          C.SelectField({
-            label: label,
-            value: state[key],
-            options: selectOptions(values, allLabel),
-            onChange: function (value) { state[key] = value; state.page = 1; load(); }
-          })
-        ]);
-      }
-
       var search = C.SearchField({
         id: 'activity-search',
         label: 'Search activity',
-        placeholder: 'Search activity',
+        placeholder: 'Search by user, module, level, action or value',
         clearable: true,
         onSearch: function (value) { state.search = value; state.page = 1; load(); }
       });
       var searchInput = search.querySelector('input');
       if (searchInput) searchInput.value = state.search;
-
-      DA.dom.clear(filtersMount).appendChild(el('div', { className: 'view-filters activity-filters' }, [
-        el('div', { className: 'activity-filters__search' }, [search]),
-        el('div', { className: 'view-filters__field activity-filters__date' }, [dateField('From', 'from')]),
-        el('div', { className: 'view-filters__field activity-filters__date' }, [dateField('To', 'to')]),
-        select('User', 'user', knownUsers, 'All users'),
-        select('Module', 'module', log.MODULES, 'All modules'),
-        select('Level', 'level', log.LEVELS, 'All levels'),
-        select('Action', 'action', log.ACTIONS, 'All actions'),
-        C.Button({
-          label: 'Clear All Filters',
-          variant: 'ghost',
-          icon: DA.icons.refresh(15),
-          iconPosition: 'end',
-          disabled: !hasFilters(),
-          onClick: function () {
-            state.search = state.from = state.to = state.user = state.module = state.level = state.action = '';
-            state.page = 1;
-            renderFilters();
-            load();
-          }
-        })
-      ]));
+      DA.dom.clear(filtersMount).appendChild(search);
     }
 
     function sortHeader(label, key) {
@@ -360,14 +299,14 @@
       }
       return el('div', {}, [
         C.EmptyState({
-          title: 'No activity matches these filters',
-          description: 'Try a wider date range or fewer filters.'
+          title: 'No activity matches your search',
+          description: 'Try a different word, such as a user, service or level.'
         }),
         el('div', { className: 'activity-empty__action' }, [
           C.Button({
-            label: 'Clear All Filters', variant: 'outline', shape: 'pill',
+            label: 'Clear search', variant: 'outline', shape: 'pill',
             onClick: function () {
-              state.search = state.from = state.to = state.user = state.module = state.level = state.action = '';
+              state.search = '';
               state.page = 1;
               renderFilters();
               load();
@@ -443,15 +382,7 @@
         tableMount.removeAttribute('aria-busy');
         tableMount.classList.remove('is-loading');
 
-        var usersChanged = result.users.join('|') !== knownUsers.join('|');
-        knownUsers = result.users;
         state.page = result.page;
-        renderStats(result.stats);
-        if (usersChanged) renderFilters();
-        else {
-          var clear = filtersMount.querySelector('.activity-filters > .button');
-          if (clear) clear.disabled = !hasFilters();
-        }
 
         DA.dom.clear(tableMount).appendChild(C.DataTable({
           caption: 'Activity log',
@@ -462,7 +393,7 @@
         }));
         renderPager(result);
         liveRegion.textContent = result.total + (result.total === 1 ? ' activity' : ' activities') +
-          (hasFilters() ? ' match the filters.' : ' in the log.');
+          (hasFilters() ? ' match the search.' : ' in the log.');
       }).catch(function (error) {
         if (mine !== requestId) return;
         renderError(error);
@@ -489,11 +420,10 @@
             text: 'Track and review all configuration changes across pricing, incentives and scenarios.'
           })
         ]),
-        statsMount
+        filtersMount
       ]),
       liveRegion,
       el('section', { className: 'card activity-log__card', attrs: { 'aria-label': 'Activity records' } }, [
-        filtersMount,
         tableMount,
         pagerMount
       ])
