@@ -198,7 +198,7 @@ two deliberate semantic changes noted below.
 ## Activity Log
 
 Every committed configuration change is written to an audit log and listed on
-the **Activity Log** page (header link, any screen): one search box that matches
+the **Activity Log** page (header link, any screen): the title on the left and one search box on the right that matches
 user, module, level, action, configuration, IDs and reason; sortable columns;
 pagination; and a detail drawer with the before/after values.
 

@@ -6,7 +6,7 @@
  * adapter points at a server. Records are read-only here: there is no edit
  * or delete affordance anywhere on the page or in the detail drawer.
  *
- * Layout: heading + a compact line of summary figures, one search box,
+ * Layout: heading on the left with the search box on its right,
  * the log table with sortable columns, and pagination. A row's View opens
  * the detail drawer with the before/after comparison.
  */
@@ -193,30 +193,13 @@
     };
     var requestId = 0;
 
-    var statsMount = el('div', { className: 'activity-stats' });
-    var filtersMount = el('div', {});
+    var filtersMount = el('div', { className: 'activity-log__search' });
     var tableMount = el('div', { className: 'activity-table' });
     var pagerMount = el('div', {});
     var liveRegion = el('p', { className: 'u-visually-hidden', attrs: { role: 'status', 'aria-live': 'polite' } });
 
     function hasFilters() {
       return Boolean(state.search);
-    }
-
-    /* Summary figures: compact, one line, not dashboard tiles. */
-    function renderStats(stats) {
-      function stat(label, value) {
-        return el('div', { className: 'activity-stats__item' }, [
-          el('span', { className: 'activity-stats__value', text: String(value) }),
-          el('span', { className: 'activity-stats__label', text: label })
-        ]);
-      }
-      DA.dom.clear(statsMount).appendChild(el('div', { className: 'activity-stats__row' }, [
-        stat('Total activities', stats.total),
-        stat('Changes today', stats.today),
-        stat(stats.users === 1 ? 'User' : 'Users', stats.users),
-        stat('Last activity', stats.last ? formatWhen(stats.last) : '—')
-      ]));
     }
 
     /*
@@ -233,9 +216,7 @@
       });
       var searchInput = search.querySelector('input');
       if (searchInput) searchInput.value = state.search;
-      DA.dom.clear(filtersMount).appendChild(el('div', { className: 'view-filters activity-filters' }, [
-        el('div', { className: 'activity-filters__search' }, [search])
-      ]));
+      DA.dom.clear(filtersMount).appendChild(search);
     }
 
     function sortHeader(label, key) {
@@ -402,7 +383,6 @@
         tableMount.classList.remove('is-loading');
 
         state.page = result.page;
-        renderStats(result.stats);
 
         DA.dom.clear(tableMount).appendChild(C.DataTable({
           caption: 'Activity log',
@@ -440,11 +420,10 @@
             text: 'Track and review all configuration changes across pricing, incentives and scenarios.'
           })
         ]),
-        statsMount
+        filtersMount
       ]),
       liveRegion,
       el('section', { className: 'card activity-log__card', attrs: { 'aria-label': 'Activity records' } }, [
-        filtersMount,
         tableMount,
         pagerMount
       ])

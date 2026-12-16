@@ -4696,42 +4696,17 @@
   color: var(--color-text-secondary);
 }
 
-/* Summary figures as one quiet line, not dashboard tiles. */
-.activity-stats__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-}
-
-.activity-stats__item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.activity-stats__value {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.activity-stats__label {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
-
 .activity-log__card {
   overflow: hidden;
 }
 
-.activity-filters {
-  border-bottom: 1px solid var(--color-border-subtle);
+.activity-log__search {
+  flex: 0 1 420px;
+  min-width: 0;
 }
 
-.activity-filters__search {
-  flex: 0 1 440px;
-  min-width: 0;
+.activity-log__search .search-field {
+  max-width: none;
 }
 
 .activity-sort {
@@ -4984,7 +4959,7 @@
 }
 
 @media (max-width: 720px) {
-  .activity-filters__search {
+  .activity-log__search {
     flex-basis: 100%;
   }
   .activity-pager__nav {
